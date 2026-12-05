@@ -267,3 +267,37 @@
     background-color: var(--content-bg-color);
     border: 0.5rem double var(--color-3);
   }
+
+  @media (max-width: 600px) {
+    body > wrapper-block {
+      padding-inline: 12px;
+    }
+
+    nav > ul {
+      padding-inline: 12px;
+      padding-block: 12px;
+      row-gap: 8px;
+    }
+
+    header > hgroup > h1 {
+      font-size: 28px;
+    }
+
+    header + main {
+      margin-block-start: 32px;
+    }
+
+    main {
+      padding: 0.75rem;
+      line-height: 1.7;
+    }
+
+    main > article {
+      width: 100%;
+      margin-inline: 0;
+    }
+
+    :is(.preview, .toy) {
+      padding: 1rem 0.75rem;
+    }
+  }
