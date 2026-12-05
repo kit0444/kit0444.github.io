@@ -16,6 +16,7 @@
     --light: rgb(224, 224, 224);
 
     --main-bg-color: #ffe7f4;
+    --page-bg-color: #ffe7f4;
     --color-1:#0F217799;
     --color-2:#74BDD599;
     --color-3:#62accc99;
@@ -40,7 +41,7 @@
       linear-gradient(to bottom, transparent, transparent 18%, var(--color-5) 18%, var(--color-5) 19%, transparent 19%, transparent),
       linear-gradient(to right, transparent, transparent 75%, var(--color-5) 75%, var(--color-5) 76%, transparent 76%, transparent),
       linear-gradient(to bottom, transparent, transparent 75%, var(--color-5) 75%, var(--color-5) 76%, transparent 76%, transparent),
-      linear-gradient(to bottom, var(--main-bg-color), var(--main-bg-color) 100%);
+      linear-gradient(to bottom, var(--page-bg-color), var(--page-bg-color) 100%);
     background-size: 15rem 15rem;
   }
   
@@ -241,11 +242,16 @@
   
   @media (prefers-color-scheme: dark) {
     :root {
+      --page-bg-color: #2b2130;
+      --color-1: #c9b6ff59;
+      --color-2: #e6b8d459;
+      --color-3: #9fc8e659;
+      --color-4: #a8e0d059;
+      --color-5: #cbb8d659;
       --content-bg-color: var(--dark);
     }
     body {
-      background-image: none;
-      background-color: var(--dark);
+      background-color: var(--page-bg-color);
       color: var(--light);
     }
     nav > ul > li > a:hover {
