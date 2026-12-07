@@ -26,6 +26,19 @@ jobs:
         with:
           node-version: 22
 
+      - name: Install image tools
+        run: sudo apt-get update && sudo apt-get install -y imagemagick
+
+      - name: Compress images
+        run: |
+          set -euo pipefail
+          echo "res before: $(du -sh res | cut -f1)"
+          find res -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.jfif' \) \
+            -exec mogrify -auto-orient -strip -resize '1600x1600>' -quality 82 -sampling-factor 4:2:0 -interlace Plane {} +
+          find res -type f -iname '*.png' \
+            -exec mogrify -strip -resize '1600x1600>' -define png:compression-level=9 {} +
+          echo "res after: $(du -sh res | cut -f1)"
+
       - name: Build posts
         run: node tools/build.mjs
 
