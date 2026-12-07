@@ -176,6 +176,66 @@
   code {
     font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
   }
+
+  .table-wrap {
+    margin-block-start: 1.5rem;
+    overflow-x: auto;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  th,
+  td {
+    padding: 0.5rem 0.75rem;
+    border: 1px solid rgba(127, 127, 127, 0.45);
+  }
+
+  th {
+    background-color: rgba(127, 127, 127, 0.12);
+  }
+
+  .align-center {
+    text-align: center;
+  }
+
+  .align-right {
+    text-align: right;
+  }
+
+  .math-block {
+    margin-block-start: 1.5rem;
+    overflow-x: auto;
+    text-align: center;
+  }
+
+  .math-inline {
+    white-space: nowrap;
+  }
+
+  .diagram {
+    margin-block-start: 1.5rem;
+    overflow-x: auto;
+    text-align: center;
+  }
+
+  .diagram-source {
+    margin-block-start: 0.75rem;
+    text-align: left;
+  }
+
+  .diagram-source summary {
+    cursor: pointer;
+  }
+
+  .script-note {
+    margin-block-start: 1rem;
+    padding: 0.75rem;
+    text-indent: 0;
+    background-color: rgba(127, 127, 127, 0.08);
+  }
   
   .toy {
     /* margin: 1rem 1rem 1rem 1rem; */

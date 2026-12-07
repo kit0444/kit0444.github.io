@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { readdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -45,19 +46,30 @@ function parseFrontMatter(source) {
 }
 
 function renderInline(text) {
-  const codeTokens = [];
+  const inlineTokens = [];
+  const stash = (html) => {
+    const token = `\u0000${inlineTokens.length}\u0000`;
+    inlineTokens.push(html);
+    return token;
+  };
+
   let output = escapeHtml(text);
 
-  output = output.replace(/`([^`]+)`/g, (_, code) => {
-    const token = `\u0000${codeTokens.length}\u0000`;
-    codeTokens.push(`<code>${code}</code>`);
-    return token;
-  });
+  output = output.replace(/`([^`]+)`/g, (_, code) => stash(`<code>${code}</code>`));
+
+  output = output.replace(
+    /\$(?!\$)(?!\s)([^$\n]*?[^\s$])\$(?!\$)/g,
+    (_, tex) => stash(`<span class="math math-inline" role="math">$${tex}$</span>`),
+  );
+
+  output = output.replace(
+    /\\\((.+?)\\\)/g,
+    (_, tex) => stash(`<span class="math math-inline" role="math">$${tex}$</span>`),
+  );
 
   output = output.replace(
     /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g,
-    (_, alt, src) =>
-      `<img src="${src}" alt="${alt}" decoding="async">`,
+    (_, alt, src) => `<img src="${src}" alt="${alt}" decoding="async">`,
   );
 
   output = output.replace(
@@ -70,7 +82,107 @@ function renderInline(text) {
     .replace(/~~([^~]+)~~/g, '<del>$1</del>')
     .replace(/\*([^*]+)\*/g, '<em>$1</em>');
 
-  return output.replace(/\u0000(\d+)\u0000/g, (_, index) => codeTokens[Number(index)]);
+  return output.replace(/\u0000(\d+)\u0000/g, (_, index) => inlineTokens[Number(index)]);
+}
+
+function splitTableRow(line) {
+  let row = line.trim();
+  if (row.startsWith('|')) row = row.slice(1);
+  if (row.endsWith('|') && !row.endsWith('\\|')) row = row.slice(0, -1);
+
+  const cells = [];
+  let cell = '';
+  for (let index = 0; index < row.length; index += 1) {
+    const character = row[index];
+    if (character === '\\' && row[index + 1] === '|') {
+      cell += '|';
+      index += 1;
+    } else if (character === '|') {
+      cells.push(cell.trim());
+      cell = '';
+    } else {
+      cell += character;
+    }
+  }
+  cells.push(cell.trim());
+  return cells;
+}
+
+function parseTableSeparator(line) {
+  const cells = splitTableRow(line);
+  if (!cells.length || !cells.every((cell) => /^:?-{3,}:?$/.test(cell))) {
+    return null;
+  }
+
+  return cells.map((cell) => {
+    const left = cell.startsWith(':');
+    const right = cell.endsWith(':');
+    if (left && right) return 'center';
+    if (right) return 'right';
+    return 'left';
+  });
+}
+
+function isTableStart(lines, index) {
+  return (
+    typeof lines[index] === 'string' &&
+    lines[index].includes('|') &&
+    typeof lines[index + 1] === 'string' &&
+    parseTableSeparator(lines[index + 1]) !== null
+  );
+}
+
+function renderTable(headerLine, separatorLine, rowLines) {
+  const headers = splitTableRow(headerLine);
+  const alignments = parseTableSeparator(separatorLine) || [];
+  const rows = rowLines.map(splitTableRow);
+  const alignClass = (index) => ` class="align-${alignments[index] || 'left'}"`;
+
+  const head = headers
+    .map((cell, index) => `      <th scope="col"${alignClass(index)}>${renderInline(cell)}</th>`)
+    .join('\n');
+
+  const body = rows
+    .map((row) => {
+      const cells = headers.map((_, index) => row[index] ?? '');
+      const rowHtml = cells
+        .map((cell, index) => `      <td${alignClass(index)}>${renderInline(cell)}</td>`)
+        .join('\n');
+      return `    <tr>\n${rowHtml}\n    </tr>`;
+    })
+    .join('\n');
+
+  return `<div class="table-wrap">
+  <table>
+    <thead>
+    <tr>
+${head}
+    </tr>
+    </thead>
+    <tbody>
+${body}
+    </tbody>
+  </table>
+</div>`;
+}
+
+function rewriteImagePaths(html, sourceFile, outputFile) {
+  const sourceDir = path.dirname(sourceFile);
+  const outputDir = path.dirname(outputFile);
+
+  return html.replace(/(<img\b[^>]*\bsrc=")([^"]+)(")/g, (match, before, src, after) => {
+    if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|\/|#)/i.test(src)) return match;
+
+    const candidates = [
+      path.resolve(sourceDir, src),
+      path.resolve(outputDir, src),
+    ];
+    const asset = candidates.find((candidate) => existsSync(candidate));
+    if (!asset) return match;
+
+    const relative = path.relative(outputDir, asset).split(path.sep).join('/');
+    return relative ? `${before}${relative}${after}` : match;
+  });
 }
 
 function isBlockStart(line) {
@@ -107,9 +219,45 @@ function renderMarkdown(markdown) {
       }
       index += 1;
       const language = fence[1].replace(/[^\w-]/g, '');
+      const codeText = code.join('\n');
+
+      if (language.toLowerCase() === 'mermaid') {
+        blocks.push(`<figure class="diagram" aria-label="Mermaid 图表">
+  <pre class="mermaid">${escapeHtml(codeText)}</pre>
+  <details class="diagram-source">
+    <summary>Mermaid 源码</summary>
+    <pre>${escapeHtml(codeText)}</pre>
+  </details>
+</figure>`);
+        continue;
+      }
+
       blocks.push(
-        `<pre><code${language ? ` class="language-${language}"` : ''}>${escapeHtml(code.join('\n'))}</code></pre>`,
+        `<pre><code${language ? ` class="language-${language}"` : ''}>${escapeHtml(codeText)}</code></pre>`,
       );
+      continue;
+    }
+
+    if (line.trim() === '$$') {
+      const math = [];
+      index += 1;
+      while (index < lines.length && lines[index].trim() !== '$$') {
+        math.push(lines[index]);
+        index += 1;
+      }
+      if (index < lines.length) index += 1;
+      blocks.push(
+        `<div class="math math-block" role="math">$$${escapeHtml(math.join('\n'))}$$</div>`,
+      );
+      continue;
+    }
+
+    const singleLineMath = line.match(/^\s*\$\$(.+?)\$\$\s*$/);
+    if (singleLineMath) {
+      blocks.push(
+        `<div class="math math-block" role="math">$$${escapeHtml(singleLineMath[1].trim())}$$</div>`,
+      );
+      index += 1;
       continue;
     }
 
@@ -124,6 +272,21 @@ function renderMarkdown(markdown) {
     if (/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(line)) {
       blocks.push('<hr>');
       index += 1;
+      continue;
+    }
+
+    if (isTableStart(lines, index)) {
+      const headerLine = lines[index];
+      const separatorLine = lines[index + 1];
+      index += 2;
+
+      const rows = [];
+      while (index < lines.length && lines[index].trim() && lines[index].includes('|')) {
+        rows.push(lines[index]);
+        index += 1;
+      }
+
+      blocks.push(renderTable(headerLine, separatorLine, rows));
       continue;
     }
 
@@ -164,7 +327,12 @@ function renderMarkdown(markdown) {
     }
 
     const paragraph = [];
-    while (index < lines.length && lines[index].trim() && !isBlockStart(lines[index])) {
+    while (
+      index < lines.length &&
+      lines[index].trim() &&
+      !isBlockStart(lines[index]) &&
+      !isTableStart(lines, index)
+    ) {
       paragraph.push(lines[index].trim());
       index += 1;
     }
@@ -199,6 +367,65 @@ function firstParagraph(markdown) {
 function formatDate(date) {
   const [year, month, day] = date.split('-').map(Number);
   return `${year}年${month}月${day}日`;
+}
+
+const KATEX_BASE = 'https://cdn.jsdelivr.net/npm/katex@0.16.11/dist';
+const MERMAID_URL = 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+
+function buildHeadExtra({ hasMath }) {
+  if (!hasMath) return '';
+  return `  <link rel="stylesheet" href="${KATEX_BASE}/katex.min.css">`;
+}
+
+function buildBodyEnd({ hasMath, hasMermaid }) {
+  const parts = [];
+
+  if (hasMath) {
+    parts.push(`<script defer src="${KATEX_BASE}/katex.min.js"></script>`);
+    parts.push(`<script defer src="${KATEX_BASE}/contrib/auto-render.min.js"></script>`);
+    parts.push(`<script>
+  window.addEventListener('DOMContentLoaded', function () {
+    if (!window.renderMathInElement) return;
+    document.querySelectorAll('.math').forEach(function (element) {
+      renderMathInElement(element, {
+        delimiters: [
+          { left: '$$', right: '$$', display: true },
+          { left: '$', right: '$', display: false }
+        ],
+        throwOnError: false
+      });
+    });
+  });
+</script>`);
+  }
+
+  if (hasMermaid) {
+    parts.push(`<script type="module">
+  import mermaid from '${MERMAID_URL}';
+  mermaid.initialize({
+    startOnLoad: true,
+    theme: window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default'
+  });
+</script>`);
+  }
+
+  return parts.length ? `\n${parts.join('\n')}\n` : '';
+}
+
+function buildNotice({ hasMath, hasMermaid }) {
+  if (!hasMath && !hasMermaid) return '';
+
+  const messages = [];
+  if (hasMath) {
+    messages.push('数学公式需要 JavaScript 才能排版；未启用 JavaScript 时显示 TeX 源码');
+  }
+  if (hasMermaid) {
+    messages.push('流程图需要 JavaScript 才能渲染；未启用 JavaScript 时显示 Mermaid 源码');
+  }
+
+  return `<noscript>
+  <p class="script-note">${messages.join('；')}。</p>
+</noscript>`;
 }
 
 function fillTemplate(template, values) {
@@ -241,13 +468,22 @@ async function main() {
     }
 
     const summary = plainText(data.summary || firstParagraph(body));
+    const sourceFile = path.join(contentDir, filename);
+    const outputFile = path.join(postsDir, `${slug}.html`);
+    const html = rewriteImagePaths(renderMarkdown(body), sourceFile, outputFile);
+    const hasMath = html.includes('class="math ');
+    const hasMermaid = html.includes('class="mermaid"');
+
     posts.push({
       slug,
       title: data.title,
       date: data.date,
       dateText: data.dateText || formatDate(data.date),
       summary,
-      html: renderMarkdown(body),
+      html,
+      headExtra: buildHeadExtra({ hasMath }),
+      notice: buildNotice({ hasMath, hasMermaid }),
+      bodyEnd: buildBodyEnd({ hasMath, hasMermaid }),
     });
   }
 
@@ -260,7 +496,10 @@ async function main() {
       TITLE: escapeHtml(post.title),
       DATE: post.date,
       DATE_TEXT: escapeHtml(post.dateText),
+      HEAD_EXTRA: post.headExtra,
       CONTENT: post.html,
+      NOTICE: post.notice,
+      BODY_END: post.bodyEnd,
     });
     await writeFile(path.join(postsDir, `${post.slug}.html`), html, 'utf8');
   }
