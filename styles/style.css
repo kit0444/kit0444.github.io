@@ -143,6 +143,22 @@
   article p {
     text-indent: 4ch;
   }
+
+  article img {
+    display: block;
+    margin-inline: auto;
+  }
+
+  pre {
+    margin-block-start: 1.5rem;
+    padding: 1rem;
+    overflow-x: auto;
+    background-color: rgba(127, 127, 127, 0.08);
+  }
+
+  code {
+    font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  }
   
   .toy {
     /* margin: 1rem 1rem 1rem 1rem; */
