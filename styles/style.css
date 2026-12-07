@@ -106,8 +106,11 @@
   
   header > hgroup > p {
     font-size: calc(18 * var(--cmpx));
-    font-style: italic;
+  }
 
+  header > hgroup > h1 {
+      font-size: calc(32 * var(--cmpx));
+      font-weight: normal;
   }
   
   header + main {
@@ -140,8 +143,22 @@
     width: 90%;
   }
 
+  main > article > h2 {
+    font-weight: normal;
+  }
+
   article p {
     text-indent: 4ch;
+    line-height: clamp(25px, 20pt, 27px);
+    font-family: serif;
+    font-size: 16px;
+  }
+
+  main p {
+    text-indent: 4ch;
+    line-height: clamp(25px, 20pt, 27px);
+    font-family: serif;
+    font-size: 16px;
   }
 
   article img {
